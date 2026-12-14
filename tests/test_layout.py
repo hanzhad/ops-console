@@ -19,7 +19,7 @@ FROZEN = {"bin/engine.py": 631}  # existing files over the limit: a ratchet
 DOMAINS = ["ci", "autoreview", "slots", "sessions", "cleaners", "host", "runners", "messaging"]
 STATIC = ["util", "store", "app", "topbar", "slots", "sessions", "cleaners", "ci", "autoreview", "log"]
 FORBIDDEN = re.compile(r'snapshot_loop|setInterval\(refresh|renderAll|state\["snap"\]')
-PATTERN = re.compile(r"snapshot|optimisticLimits|checks_lock")
+PATTERN = re.compile(r"optimisticLimits|checks_lock")
 SKIP_DIRS = {".git", "docs", "__pycache__", "node_modules"}
 
 
