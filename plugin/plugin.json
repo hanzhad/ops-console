@@ -1,0 +1,9 @@
+{
+  "name": "ops-console",
+  "version": "0.1.0",
+  "description": "Read-only operations console plugin providing ops_snapshot telemetry across agent slots, sessions, CI gates, and auto-review status.",
+  "mcpServers": "./mcp_config.json",
+  "skills": [
+    "skills/ops-console"
+  ]
+}

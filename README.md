@@ -4,29 +4,110 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python 3 stdlib](https://img.shields.io/badge/Python-3%20stdlib-3776AB)
 
-Zero-dependency local operations console (`server.py`, SSE `/api/events`, SQLite read model) for monitoring leased agent dev slots, CI runner gates, automated PR reviews, and active coding sessions.
+Zero-dependency local operations console (`server.py`, `ops-console snapshot --json`, and read-only `ops_snapshot` MCP) for monitoring leased agent dev slots, CI runner gates, automated PR reviews, and active coding sessions.
 
 ![ops-console dashboard](https://github.com/hanzhad/ops-console/releases/download/v0.1.0/ops-console-demo.png)
 
 ## Why
 
-Running multiple coding agents, self-hosted Docker CI runners, and automated PR reviewers in parallel spreads live state across Docker containers, lease files, and GitHub rate limits.
+Running coding agents, Docker CI runners, and automated PR reviewers spreads live state across containers, lease files, and GitHub rate limits.
 
-`ops-console` unifies that state into a single local dashboard with **zero third-party Python or Node dependencies**:
+`ops-console` collects that state with **zero third-party Python or Node dependencies**:
 
-- **Push-based SSE (`/api/events`):** domain pollers update a disposable SQLite read model (`~/.cache/ops-console/state.db`), and `sw/bus.py` streams incremental block/command/log revisions over one Server-Sent Events connection.
-- **Instant `--demo` preview:** launch the full UI with realistic fixture data without Docker, WSL, or GitHub tokens.
+- **Push-based SSE (`/api/events`):** domain pollers update a SQLite read model (`~/.cache/ops-console/state.db`), and `sw/bus.py` streams incremental updates over Server-Sent Events.
+- **Headless CLI & Thin MCP (`ops-console snapshot --json` / `ops_snapshot`):** query read-only telemetry locally or over SSH without starting the HTTP UI.
+- **Instant `--demo` preview:** render realistic fixture data without Docker, WSL, or GitHub tokens.
 
-## Quick Start
+## Platform Matrix
+
+| Platform | Dashboard & Local CLI | MCP Transport | Notes |
+| --- | --- | --- | --- |
+| **Linux / VPS** | Native (`python3 server.py`, `ops-console snapshot --json`) | Local stdio (`ops-console mcp`) or `ssh -T` | Primary headless host target |
+| **macOS** | Native (`--demo` or local Docker/tools) | Local stdio or `ssh -T` to Linux VPS | Python 3.11+ stdlib only |
+| **Windows** | Native `--demo` / SSH client | `ssh -T -o BatchMode=yes <host> ops-console mcp` | Connect to remote Linux host |
+
+## Quick Start & One-Command Install
 
 ```sh
 # Instant demo preview (no Docker or external services required)
 python3 server.py --demo
 # -> open http://127.0.0.1:7631
 
-# Live local mode (polls configured local services; port configurable via OPS_CONSOLE_PORT)
+# Live local mode (polls local services; port configurable via OPS_CONSOLE_PORT)
 python3 server.py
+
+# Install Antigravity plugin bundle locally
+python3 scripts/install.py local
+
+# Configure Antigravity, Claude Code, or Cursor for a remote VPS over SSH
+python3 scripts/install.py --ssh dev-engine --remote-bin ops-console --client all --yes
 ```
+
+## CLI & MCP Contract
+
+### Layer 2: `ops-console snapshot --json`
+
+Run `ops-console snapshot [--domain <name>] [--demo] [--json]` to print one UTF-8 JSON object:
+
+- `domain`: `all` (default), `host`, `slots`, `ci`, `autoreview`, `sessions`, or `cleaners`.
+- `demo`: emit fixture data without live services.
+- Offline services (`docker`, `ci-runner`, `auto-review`, `dev-container`) degrade gracefully to per-domain `{"ok": false, "error": "..."}` entries inside `"errors"`.
+
+### Layer 3: Read-Only MCP (`ops_snapshot`)
+
+`ops-console mcp` runs a pure Python 3.11+ stdlib stdio JSON-RPC 2.0 server with one tool:
+
+| Tool | Approval | Arguments | Behavior |
+| --- | --- | --- | --- |
+| `ops_snapshot` | `allow` | `domain?: string`, `demo?: boolean` | Strictly read-only telemetry snapshot |
+
+#### Copy-Paste MCP Snippets
+
+**Antigravity** (`mcp_config.json`, or install via `python3 scripts/install.py local`):
+
+```json
+{
+  "mcpServers": {
+    "ops-console": {
+      "command": "ops-console",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+**Claude Code** (`~/.claude.json`, or run `python3 scripts/install.py --ssh dev-engine --client claude --yes`):
+
+```json
+{
+  "mcpServers": {
+    "ops-console": {
+      "command": "ssh",
+      "args": ["-T", "-o", "BatchMode=yes", "dev-engine", "ops-console", "mcp"]
+    }
+  }
+}
+```
+
+**Cursor** (`~/.cursor/mcp.json`, or run `python3 scripts/install.py --ssh dev-engine --client cursor --yes`):
+
+```json
+{
+  "mcpServers": {
+    "ops-console": {
+      "command": "ssh",
+      "args": ["-T", "-o", "BatchMode=yes", "dev-engine", "ops-console", "mcp"]
+    }
+  }
+}
+```
+
+## Security & Zero-Secret Guarantees
+
+- **Read-only MCP surface:** `ops_snapshot` is the only MCP tool and performs zero mutations.
+- **CLI-only actions excluded:** `server.py`, `bin/evict.py`, `bin/setcap.py`, `bin/setlimit.py`, and `bin/session_send.py` never run through MCP.
+- **Zero-secret output:** `snapshot --json` and `ops_snapshot` scrub and exclude tokens, credentials, and private keys.
+- **Strict SSH host validation:** `scripts/install.py --ssh` accepts only `^[A-Za-z0-9._-]+$` hosts that never start with `-`, and never edits `config/config.json`.
 
 ## Architecture
 
