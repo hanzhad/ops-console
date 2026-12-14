@@ -263,6 +263,56 @@ class TestInstallerScript(unittest.TestCase):
             self.assertTrue((home_all / ".claude.json").is_file())
             self.assertTrue((home_all / ".cursor" / "mcp.json").is_file())
 
+    def test_claude_client_preserves_unrelated_non_ascii_keys_without_drift(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = pathlib.Path(tmp)
+            home_dir = tmp_path / "home"
+            home_dir.mkdir(parents=True)
+            claude_cfg = home_dir / ".claude.json"
+
+            seed_home = tmp_path / "seed-home"
+            seed_home.mkdir(parents=True)
+            seed_res = _run_installer(
+                ["local", "--client", "claude", "--yes", "--json"],
+                home_dir=seed_home,
+            )
+            self.assertEqual(seed_res.returncode, 0, seed_res.stderr or seed_res.stdout)
+            exact_entry = json.loads((seed_home / ".claude.json").read_text(encoding="utf-8"))["mcpServers"][
+                "ops-console"
+            ]
+
+            non_ascii_key = "/home/user/caf\u00e9"
+            initial_text = (
+                json.dumps(
+                    {non_ascii_key: {"history": ["item"]}, "mcpServers": {"ops-console": exact_entry}},
+                    indent=2,
+                    ensure_ascii=False,
+                )
+                + "\n"
+            )
+            claude_cfg.write_text(initial_text, encoding="utf-8")
+            raw_before = claude_cfg.read_bytes()
+
+            chk = _run_installer(
+                ["local", "--client", "claude", "--yes", "--check", "--json"],
+                home_dir=home_dir,
+            )
+            self.assertEqual(chk.returncode, 0, chk.stderr or chk.stdout)
+            chk_payload = json.loads(chk.stdout)
+            self.assertTrue(chk_payload.get("ok"))
+            self.assertEqual(chk_payload.get("changed"), [])
+            self.assertEqual(claude_cfg.read_bytes(), raw_before)
+
+            real = _run_installer(
+                ["local", "--client", "claude", "--yes", "--json"],
+                home_dir=home_dir,
+            )
+            self.assertEqual(real.returncode, 0, real.stderr or real.stdout)
+            real_payload = json.loads(real.stdout)
+            self.assertTrue(real_payload.get("ok"))
+            self.assertEqual(real_payload.get("changed"), [])
+            self.assertEqual(claude_cfg.read_bytes(), raw_before)
+
 
 class TestReadmeAndAgentsContract(unittest.TestCase):
     def test_readme_documents_three_layer_standard_matrix_and_configs(self):
