@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "ops-console": {
+      "command": "ops-console",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}
