@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+
+prog="$0"
+while [ -L "$prog" ]; do
+  link=$(readlink "$prog" 2>/dev/null || true)
+  [ -n "$link" ] || break
+  case "$link" in
+    /*) prog="$link" ;;
+    *) prog="$(CDPATH= cd -- "$(dirname -- "$prog")" && pwd)/$link" ;;
+  esac
+done
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$prog")" && pwd)
+REPO_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
+
+case "${1:-}" in
+  mcp)
+    shift
+    exec python3 -B "$REPO_DIR/mcp/ops_console_mcp.py" "$@"
+    ;;
+  "")
+    exec python3 -B "$REPO_DIR/bin/ops_console.py" --help
+    ;;
+  *)
+    exec python3 -B "$REPO_DIR/bin/ops_console.py" "$@"
+    ;;
+esac
